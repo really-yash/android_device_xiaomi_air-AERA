@@ -1,0 +1,12 @@
+#
+# Copyright (C) 2017-2023 The Android Open Source Project
+# Copyright (C) 2014-2023 The Team Win LLC
+# Copyright (C) 2024-2026 The OrangeFox Recovery Project
+# Copyright (C) 2026 AERA Recovery Project contributors
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+
+PRODUCT_MAKEFILES := $(LOCAL_DIR)/aera_air.mk
+
+COMMON_LUNCH_CHOICES := aera_air-eng

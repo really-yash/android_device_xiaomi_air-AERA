@@ -1,0 +1,135 @@
+name: AERA Recovery Build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    if: github.event.repository.owner.id == github.event.sender.id
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    env:
+      SYNC_URL: https://github.com/AERA-Recovery/android_manifest.git
+      MANIFEST_BRANCH: "aera-16.0"
+      DEVICE_PATH: device/xiaomi/air
+      DEVICE_NAME: air
+      MAKEFILE_NAME: aera_air-bp2a-eng
+      BUILD_TARGET: vendorboot
+      TZ: Asia/Kolkata
+
+    steps:
+    - name: Cleanup
+      uses: rokibhasansagar/slimhub_actions@main
+
+    - name: Initialize workspace
+      id: pwd
+      run: |
+        mkdir -p workspace
+        cd workspace
+        echo "workspace-folder=$(pwd)" >> $GITHUB_OUTPUT
+
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y \
+          git aria2 ccache python3 python-is-python3 bc bison build-essential \
+          curl flex g++-multilib gcc-multilib gnupg gperf imagemagick \
+          lib32ncurses-dev lib32readline-dev lib32z1-dev liblz4-tool \
+          libncurses-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils \
+          lzop pngcrush rsync schedtool squashfs-tools xsltproc zip \
+          zlib1g-dev unzip openssh-server tmux
+
+        sudo curl --create-dirs -L \
+          -o /usr/local/bin/repo \
+          https://storage.googleapis.com/git-repo-downloads/repo
+        sudo chmod a+rx /usr/local/bin/repo
+        repo --version
+
+        git config --global user.name "AERA Builder"
+        git config --global user.email "builder@aera-recovery.com"
+        git config --global color.ui false
+
+    - name: Install OpenJDK
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'zulu'
+        java-version: '11'
+
+    - name: Sync AERA sources and minimal manifest
+      working-directory: ${{ steps.pwd.outputs.workspace-folder }}
+      run: |
+        mkdir -p ${{ env.MANIFEST_BRANCH }}
+        cd ${{ env.MANIFEST_BRANCH }}
+        repo init --depth=1 -u ${{ env.SYNC_URL }} -b ${{ env.MANIFEST_BRANCH }}
+        repo sync -c --force-sync --no-clone-bundle --no-tags -j$(nproc)
+
+    - name: Get latest bootable/recovery commit
+      id: recovery_commit
+      working-directory: ${{ steps.pwd.outputs.workspace-folder }}
+      run: |
+        cd ${{ env.MANIFEST_BRANCH }}/bootable/recovery
+        RECOVERY_COMMIT=$(git rev-parse --short=7 HEAD)
+        echo "RECOVERY_COMMIT=$RECOVERY_COMMIT" >> $GITHUB_OUTPUT
+        echo "Latest bootable/recovery commit: $RECOVERY_COMMIT"
+
+    - name: Clone device tree
+      id: devtree_commit
+      working-directory: ${{ steps.pwd.outputs.workspace-folder }}
+      run: |
+        cd ${{ env.MANIFEST_BRANCH }}
+        mkdir -p ${{ env.DEVICE_PATH }}
+        git clone --depth=1 "https://github.com/${{ github.repository }}.git" -b "${{ github.ref_name }}" ./${{ env.DEVICE_PATH }}
+        cd ${{ env.DEVICE_PATH }}
+        LATEST_COMMIT=$(git rev-parse --short=7 HEAD)
+        echo "LATEST_COMMIT=$LATEST_COMMIT" >> $GITHUB_OUTPUT
+        echo "Latest device tree commit: $LATEST_COMMIT"
+
+    - name: Set Swap Space
+      uses: pierotofy/set-swap-space@master
+      with:
+        swap-size-gb: 30
+
+    - name: Show system resources
+      run: |
+        echo "CPU cores: $(nproc)"
+        free -h
+        df -h
+
+    - name: Building recovery
+      working-directory: ${{ steps.pwd.outputs.workspace-folder }}
+      run: |
+        cd ${{ env.MANIFEST_BRANCH }}
+        set +e
+        source build/envsetup.sh
+        export ALLOW_MISSING_DEPENDENCIES=true
+        set -e
+
+        lunch ${{ env.MAKEFILE_NAME }}
+        mka adbd ${{ env.BUILD_TARGET }}image -j$(nproc --all)
+
+    - name: Show build output
+      if: always()
+      run: |
+        ls -lh ${{ steps.pwd.outputs.workspace-folder }}/${{ env.MANIFEST_BRANCH }}/out/target/product/${{ env.DEVICE_NAME }}/ || true
+
+    - name: Upload to Release
+      uses: softprops/action-gh-release@v2
+      with:
+        files: |
+          ${{ steps.pwd.outputs.workspace-folder }}/${{ env.MANIFEST_BRANCH }}/out/target/product/${{ env.DEVICE_NAME }}/AERA-R*.img
+          ${{ steps.pwd.outputs.workspace-folder }}/${{ env.MANIFEST_BRANCH }}/out/target/product/${{ env.DEVICE_NAME }}/AERA-R*.zip
+          ${{ steps.pwd.outputs.workspace-folder }}/${{ env.MANIFEST_BRANCH }}/out/target/product/${{ env.DEVICE_NAME }}/vendor_boot.img
+        fail_on_unmatched_files: true
+        name: ${{ env.DEVICE_NAME }}-${{ github.ref_name }}-${{ steps.devtree_commit.outputs.LATEST_COMMIT }}
+        tag_name: ${{ github.run_id }}
+        body: |
+          Manifest: ${{ env.MANIFEST_BRANCH }}
+          Device: ${{ env.DEVICE_NAME }} (Redmi 13C 5G / Redmi 13R 5G / POCO M6 5G)
+          Target: ${{ env.BUILD_TARGET }}
+          Device tree branch: ${{ github.ref_name }}
+          Device tree commit: [${{ steps.devtree_commit.outputs.LATEST_COMMIT }}](https://github.com/${{ github.repository }}/tree/${{ steps.devtree_commit.outputs.LATEST_COMMIT }})
+          bootable/recovery commit: [${{ steps.recovery_commit.outputs.RECOVERY_COMMIT }}](https://github.com/AERA-Recovery/android_bootable_recovery/tree/${{ steps.recovery_commit.outputs.RECOVERY_COMMIT }})
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
