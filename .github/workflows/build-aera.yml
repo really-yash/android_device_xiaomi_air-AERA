@@ -104,10 +104,12 @@ jobs:
         set +e
         source build/envsetup.sh
         export ALLOW_MISSING_DEPENDENCIES=true
+        export _JAVA_OPTIONS="-Xmx4g"
         set -e
 
         lunch ${{ env.MAKEFILE_NAME }}
-        mka adbd ${{ env.BUILD_TARGET }}image -j$(nproc --all)
+        # Limit parallel jobs to -j2 to prevent OOM / Runner.Worker starvation on 16GB GitHub runners
+        mka adbd ${{ env.BUILD_TARGET }}image -j2
 
     - name: Show build output
       if: always()
