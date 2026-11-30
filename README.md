@@ -22,5 +22,4 @@ mka adbd vendorbootimage -j$(nproc --all)
 Flash the built `AERA-R*.img` (or `vendor_boot.img`) to the `vendor_boot` partition:
 ```bash
 fastboot flash vendor_boot AERA-R1.0-Beta-Unofficial-air.img
-fastboot reboot recovery
 ```
