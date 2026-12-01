@@ -245,7 +245,7 @@ AERA_QUICK_BACKUP_LIST := /boot;/data;/super;
 
 AERA_INCLUDE_FASTBOOTD := true
 AERA_ENABLE_WLAN := 1
-AERA_POST_DECRYPT_MODULES := "connadp.ko connfem.ko btif_drv.ko wmt_drv.ko wmt_chrdev_wifi.ko mddp.ko wlan_drv_gen4m_6835.ko"
+TW_LOAD_VENDOR_MODULES := "connadp.ko connfem.ko btif_drv.ko wmt_drv.ko wmt_chrdev_wifi.ko mddp.ko wlan_drv_gen4m_6835.ko"
 AERA_USE_EXTREME_COMPRESSION := 1
 AERA_UI_ADAPTIVE_RESOLUTION := true
 BOARD_RECOVERY_IMAGE_PREPARE += rm -rf $(TARGET_RECOVERY_ROOT_OUT)/system/bin/rclone
