@@ -34,8 +34,24 @@ export AERA_BUILD_STATUS=Unofficial
 export AERA_BUILD_TYPE=Beta
 
 # Size Optimization & Ramdisk Compression (LZ4 is required for MT6835 Little Kernel)
+# Keep BusyBox enabled (required by AERA Plugin Manager: /sbin/busybox wget)
+# Avoid AERA_DRASTIC_SIZE_REDUCTION=1 because reduce_ramdisk_size() deletes /sbin/busybox
 export AERA_USE_LZ4_COMPRESSION=1
+export AERA_USE_BUSYBOX_BINARY=1
+export AERA_USE_BASH_SHELL=0
+export AERA_ASH_IS_BASH=0
+export AERA_USE_TAR_BINARY=0
+export AERA_USE_SED_BINARY=0
+export AERA_USE_GREP_BINARY=0
+export AERA_USE_NANO_EDITOR=0
+export AERA_USE_XZ_UTILS=0
+export AERA_USE_ZSTD_BINARY=0
+export AERA_USE_LZ4_BINARY=0
+export AERA_USE_FSCK_EROFS_BINARY=0
+export AERA_USE_PATCHELF_BINARY=0
+export AERA_REMOVE_BASH=1
 export AERA_REMOVE_AAPT=1
+export AERA_REMOVE_ZIP_BINARY=1
 export AERA_EXCLUDE_NANO_EDITOR=1
 export AERA_COMPRESS_EXECUTABLES=1
 
@@ -72,4 +88,3 @@ export AERA_QUICK_BACKUP_LIST="/boot;/data;/super;"
 export AERA_ENABLE_WLAN=1
 export AERA_USE_EXTREME_COMPRESSION=1
 export AERA_UI_ADAPTIVE_RESOLUTION=true
-export AERA_DRASTIC_SIZE_REDUCTION=1

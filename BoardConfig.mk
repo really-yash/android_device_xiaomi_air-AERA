@@ -248,4 +248,10 @@ AERA_ENABLE_WLAN := 1
 TW_LOAD_VENDOR_MODULES := "connadp.ko connfem.ko btif_drv.ko wmt_drv.ko wmt_chrdev_wifi.ko mddp.ko wlan_drv_gen4m_6835.ko"
 AERA_USE_EXTREME_COMPRESSION := 1
 AERA_UI_ADAPTIVE_RESOLUTION := true
-BOARD_RECOVERY_IMAGE_PREPARE += rm -rf $(TARGET_RECOVERY_ROOT_OUT)/system/bin/rclone
+BOARD_RECOVERY_IMAGE_PREPARE += \
+	rm -rf $(TARGET_RECOVERY_ROOT_OUT)/system/bin/rclone \
+	       $(TARGET_RECOVERY_ROOT_OUT)/system/bin/aera-cellular-provider \
+	       $(TARGET_RECOVERY_ROOT_OUT)/system/bin/aera-mobile-rmtfs \
+	       $(TARGET_RECOVERY_ROOT_OUT)/system/bin/aera-mobile-tftp \
+	       $(TARGET_RECOVERY_ROOT_OUT)/system/etc/terminfo \
+	       $(TARGET_RECOVERY_ROOT_OUT)/etc/terminfo
