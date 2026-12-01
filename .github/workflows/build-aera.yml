@@ -89,7 +89,15 @@ jobs:
     - name: Set Swap Space
       uses: pierotofy/set-swap-space@master
       with:
-        swap-size-gb: 30
+        swap-size-gb: 10
+
+    - name: Enable zram
+      run: |
+        sudo modprobe zram
+        ZRAM_DEV=$(sudo zramctl --find --size 12G --algorithm zstd)
+        sudo mkswap "$ZRAM_DEV"
+        sudo swapon -p 100 "$ZRAM_DEV"
+        swapon --show
 
     - name: Show system resources
       run: |
@@ -101,15 +109,39 @@ jobs:
       working-directory: ${{ steps.pwd.outputs.workspace-folder }}
       run: |
         cd ${{ env.MANIFEST_BRANCH }}
+
+        python3 - <<'PYEOF'
+        path = "build/soong/ui/build/soong.go"
+        with open(path, "r") as f:
+            src = f.read()
+        target = "\tinvocationEnv := make(map[string]string)\n"
+        inject = (
+            '\tinvocationEnv := make(map[string]string)\n'
+            '\tfor _, k := range []string{"GOMEMLIMIT", "GOGC"} {\n'
+            '\t\tif v := os.Getenv(k); v != "" {\n'
+            '\t\t\tinvocationEnv[k] = v\n'
+            '\t\t}\n'
+            '\t}\n'
+        )
+        if 'invocationEnv[k] = v' not in src:
+            assert target in src, "invocationEnv target not found in soong.go"
+            with open(path, "w") as f:
+                f.write(src.replace(target, inject, 1))
+            print("Patched build/soong/ui/build/soong.go to forward GOMEMLIMIT and GOGC")
+        PYEOF
+
         set +e
         source build/envsetup.sh
         export ALLOW_MISSING_DEPENDENCIES=true
         export _JAVA_OPTIONS="-Xmx4g"
+        export GOMEMLIMIT="12GiB"
+        export GOGC="40"
         set -e
 
         lunch ${{ env.MAKEFILE_NAME }}
-        # Limit parallel jobs to -j2 to prevent OOM / Runner.Worker starvation on 16GB GitHub runners
-        mka adbd ${{ env.BUILD_TARGET }}image -j2
+        JOBS=$(( $(nproc --all) > 2 ? $(nproc --all) - 1 : 1 ))
+        echo "Building with -j${JOBS}"
+        mka adbd ${{ env.BUILD_TARGET }}image -j"$JOBS"
 
     - name: Show build output
       if: always()
