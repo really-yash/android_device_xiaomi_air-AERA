@@ -1,0 +1,33 @@
+# Kernel modules to load on boot from /vendor_dlkm/lib/modules
+# Loaded by /system/bin/load_vendor_dlkm_modules.sh (mount -> modprobe -> unmount)
+
+# Thermal
+thermal_interface.ko
+soc_temp_lvts.ko
+mi_thermal_interface.ko
+pmic_temp.ko
+board_temp.ko
+thermal-generic-adc.ko
+thermal_trace.ko
+
+# Wi-Fi / Connectivity
+connadp.ko
+connfem.ko
+btif_drv.ko
+wmt_drv.ko
+wmt_chrdev_wifi.ko
+mddp.ko
+wlan_drv_gen4m_6835.ko
+
+# GPU (Arm Mali-G57 / MT6835 — preloaded early by aera_gpu_bringup.sh; kept here as fallback)
+gpueb.ko
+mcupm.ko
+fhctl.ko
+mtk_gpu_hal.ko
+mtk_gpufreq_wrapper.ko
+mtk_gpufreq_mt6835.ko
+mtk_gpu_qos.ko
+ged.ko
+mali_mgm_mt6835.ko
+mali_prot_alloc_mt6835.ko
+mali_kbase_mt6835.ko

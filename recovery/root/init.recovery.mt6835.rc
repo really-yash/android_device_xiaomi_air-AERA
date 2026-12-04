@@ -7,10 +7,12 @@ on init
     mkdir /mnt 0755 root root
     mkdir /mnt/vendor 0755 root root
     mkdir /mnt/vendor/persist 0700 root root
+    mkdir /vendor_dlkm 0755 root root
     mount ext4 /dev/block/by-name/persist /mnt/vendor/persist
     symlink /mnt/vendor/persist /persist
     mkdir /persist/OFRP
-    export LD_LIBRARY_PATH /system/lib64:/vendor/lib64:/vendor/lib64/hw
+    export LD_LIBRARY_PATH /system/lib64:/vendor/lib64:/vendor/lib64/hw:/vendor/lib64/egl
+    chmod 0755 /sbin/busybox
     setprop sys.usb.configfs 1
     setprop sys.usb.ffs.aio_compat 1
     setprop crypto.ready 1
@@ -45,6 +47,9 @@ on post-fs
     start boot-hal-1-2
     exec u:r:update_engine:s0 root root -- /system/bin/mtk_plpath_utils
     start mtk.plpath.utils.link
+    mkdir /data/vendor/gpu 0770 root root
+    # Bring up Mali GPU LKMs (vendor_dlkm) and stage EGL/Gralloc4 before recovery UI starts
+    exec u:r:recovery:s0 root root -- /system/bin/sh /system/bin/aera_gpu_bringup.sh
 
 on property:persist.vendor.mtk.pl_lnk=1
     symlink /dev/block/mapper/pl_a /dev/block/by-name/preloader_raw_a
@@ -81,17 +86,20 @@ on boot
     chown system system /sys/class/touch/tp_dev/fod_status
     chmod 0664 /sys/class/touch/tp_dev/fod_status
 
-    # Load Touch modules via isolated service after core modules are stable
+    # Load Touch & vendor_dlkm modules cleanly (mount -> modprobe -> unmount)
     start load-touch-modules
+    start load-vendor-dlkm-modules
     start health-hal-2-1
     start vendor.vibrator-default
     setprop sys.usb.config adb
+    exec u:r:recovery:s0 root root -- /system/bin/sh -c "sleep 2; dmesg > /persist/aera_boot_dmesg.log 2>&1; logcat -d > /persist/aera_logcat.log; cp /tmp/aera_gpu_bringup.log /persist/aera_gpu_bringup.log; sync"
     write /dev/kmsg "AERA_INIT: on boot completed"
 
-service load-wifi-modules /system/bin/modprobe --all=/lib/modules/modules.load.wifi --dirname=/lib/modules
+service load-vendor-dlkm-modules /system/bin/sh /system/bin/load_vendor_dlkm_modules.sh
     class core
     user root
     group root
+    disabled
     oneshot
     seclabel u:r:recovery:s0
 
@@ -154,6 +162,19 @@ service vendor.vibrator-default /vendor/bin/hw/android.hardware.vibrator-service
     group root system
     setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib:/system/lib64:/system/lib:/sbin
     seclabel u:r:recovery:s0
+
+service vendor.gralloc-4-0 /tmp/aera_gpu/bin/android.hardware.graphics.allocator@4.0-service-mediatek
+    class hal
+    interface android.hardware.graphics.allocator@4.0::IAllocator default
+    user root
+    group root graphics drmrpc
+    capabilities SYS_NICE
+    setenv LD_LIBRARY_PATH /tmp/aera_gpu/vendor_lib64:/tmp/aera_gpu/hw:/tmp/aera_gpu/sys_lib64:/vendor/lib64:/vendor/lib64/hw:/system/lib64
+    disabled
+    seclabel u:r:recovery:s0
+
+on property:vendor.aera.gpu.ready=1
+    start vendor.gralloc-4-0
 
 # Start services only when both manager is ready AND VINTF is patched
 on property:hwservicemanager.ready=true && property:twrp.vintf.ready=1

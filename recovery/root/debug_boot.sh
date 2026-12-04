@@ -58,6 +58,17 @@ else
     log_msg "Warning: /vendor/build.prop not found after wait. Using ramdisk defaults."
 fi
 
+# Keep ramdisk default release/patch props so keymint decryption stays compatible across ROMs
+resetprop ro.build.version.release "99"
+resetprop ro.build.version.release_or_codename "99"
+resetprop ro.vendor.build.version.release "99"
+resetprop ro.system.build.version.release "99"
+resetprop ro.odm.build.version.release "99"
+resetprop ro.product.build.version.release "99"
+resetprop ro.system_ext.build.version.release "99"
+resetprop ro.build.version.security_patch "2099-12-31"
+resetprop ro.vendor.build.security_patch "2099-12-31"
+
 # Ensure device identity properties match air (Redmi 13C 5G / Redmi 13R 5G / POCO M6 5G)
 resetprop ro.product.name "air"
 resetprop ro.product.device "air"

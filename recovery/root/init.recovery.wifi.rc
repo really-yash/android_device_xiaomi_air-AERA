@@ -67,6 +67,6 @@ on property:sys.aera.wlan.up=1
 on property:vendor.connsys.driver.ready=yes
     start wlan_assistant
 
-on property:hwservicemanager.ready=true && property:twrp.vintf.ready=1
+on property:vendor.dlkm.modules.loaded=1 && property:twrp.vintf.ready=1
     start wmt_loader
     start wmt_launcher
