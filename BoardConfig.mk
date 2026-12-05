@@ -255,3 +255,52 @@ BOARD_RECOVERY_IMAGE_PREPARE += \
 	       $(TARGET_RECOVERY_ROOT_OUT)/system/bin/aera-mobile-tftp \
 	       $(TARGET_RECOVERY_ROOT_OUT)/system/etc/terminfo \
 	       $(TARGET_RECOVERY_ROOT_OUT)/etc/terminfo
+
+# Build AOSP graphics/dmabuf/hidlmemory runtime against AERA's own libc++
+# so Mali/Gralloc4 dlopen() inside recovery never hits ABI mismatches with
+# newer installed ROMs (Android 16 QPR3 / Android 17). Ported from @heppysingh tornado 08adfee.
+TARGET_RECOVERY_DEVICE_MODULES += \
+    libion \
+    libdmabufheap \
+    libnativewindow \
+    libui \
+    libgralloctypes \
+    libhidlmemory \
+    android.hidl.memory@1.0 \
+    android.hidl.memory.token@1.0 \
+    android.hardware.common-V2-ndk \
+    android.hardware.graphics.common@1.0 \
+    android.hardware.graphics.common@1.1 \
+    android.hardware.graphics.common@1.2 \
+    android.hardware.graphics.common-V6-ndk \
+    android.hardware.graphics.allocator@2.0 \
+    android.hardware.graphics.allocator@3.0 \
+    android.hardware.graphics.allocator@4.0 \
+    android.hardware.graphics.allocator-V2-ndk \
+    android.hardware.graphics.mapper@2.0 \
+    android.hardware.graphics.mapper@2.1 \
+    android.hardware.graphics.mapper@3.0 \
+    android.hardware.graphics.mapper@4.0
+
+TW_RECOVERY_ADDITIONAL_RELINK_LIBRARY_FILES += \
+    $(TARGET_OUT_SHARED_LIBRARIES)/libion.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/libdmabufheap.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/libnativewindow.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/libui.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/libgralloctypes.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/libhidlmemory.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hidl.memory@1.0.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hidl.memory.token@1.0.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.common-V2-ndk.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.graphics.common@1.0.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.graphics.common@1.1.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.graphics.common@1.2.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.graphics.common-V6-ndk.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.graphics.allocator@2.0.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.graphics.allocator@3.0.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.graphics.allocator@4.0.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.graphics.allocator-V2-ndk.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.graphics.mapper@2.0.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.graphics.mapper@2.1.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.graphics.mapper@3.0.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.graphics.mapper@4.0.so
