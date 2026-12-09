@@ -152,7 +152,16 @@ getprop | grep -E 'init.svc.(tee|keystore|keymint|gatekeeper)|twrp|vintf|vold'
 log_msg "--- AERA DEBUG BOOT SYNC END (Loop continuing in background) ---"
 
 # 7. Persistence loop — Use getprop instead of pgrep (unreliable due to SELinux)
+# Stop respawning crypto services once decryption completes (init stops them on decrypted=true)
+set +x
 while true; do
+    DECRYPTED=$(getprop twrp.all.users.decrypted)
+    CRYPTO_STATE=$(getprop ro.crypto.state)
+    if [ "$DECRYPTED" = "true" ] || [ "$CRYPTO_STATE" = "unencrypted" ] || [ "$CRYPTO_STATE" = "unsupported" ]; then
+        log_msg "Decryption complete ($DECRYPTED / $CRYPTO_STATE); stopping crypto watchdog"
+        break
+    fi
+
     STATUS=$(getprop init.svc.keymint-mitee)
     if [ "$STATUS" != "running" ]; then
         log_msg "RECOVERY: keymint-mitee status is $STATUS, restarting..."

@@ -13,6 +13,7 @@ on init
     mkdir /persist/OFRP
     export LD_LIBRARY_PATH /system/lib64:/vendor/lib64:/vendor/lib64/hw:/vendor/lib64/egl
     chmod 0755 /sbin/busybox
+    chmod 0755 /system/bin/aera-audio-bootstrap
     setprop sys.usb.configfs 1
     setprop sys.usb.ffs.aio_compat 1
     setprop crypto.ready 1

@@ -1,0 +1,158 @@
+#!/system/bin/sh
+# On-demand MT6835 + MT6377 + FS15xx ALSA audio bootstrap for Xiaomi air AERA Recovery.
+# Mounts vendor_dlkm read-only -> modprobes mt6835-mt6377 audio stack -> unmounts cleanly.
+
+PATH=/system/bin:/sbin
+export PATH
+
+LOGFILE="/tmp/aera_audio_bootstrap.log"
+MOUNT_POINT="/mnt/aera_audio_dlkm"
+DEP_TMP_DIR="/tmp/aera_audio_dep"
+LOCK_DIR="/tmp/aera-audio-bootstrap.lock"
+MOUNTED_BY_US=0
+
+log_msg() {
+    echo "AERA_AUDIO: $1" >> "$LOGFILE" 2>/dev/null
+    echo "AERA_AUDIO: $1" > /dev/kmsg 2>/dev/null
+}
+
+if [ "$(getprop sys.aera.audio.ready)" = "1" ] && [ -e /dev/snd/controlC0 ] && [ -e /dev/snd/pcmC0D0p ]; then
+    exit 0
+fi
+
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+    attempt=0
+    while [ "$(getprop sys.aera.audio.ready)" != "1" ] && [ "$attempt" -lt 150 ]; do
+        attempt=$((attempt + 1))
+        sleep 0.1
+    done
+    [ "$(getprop sys.aera.audio.ready)" = "1" ] && exit 0
+    exit 1
+fi
+
+cleanup() {
+    rm -rf "$DEP_TMP_DIR" 2>/dev/null || true
+    if [ "$MOUNTED_BY_US" -eq 1 ]; then
+        sync
+        umount "$MOUNT_POINT" 2>/dev/null || umount -l "$MOUNT_POINT" 2>/dev/null || true
+        MOUNTED_BY_US=0
+    fi
+    rmdir "$LOCK_DIR" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+log_msg "Starting MT6835 audio bootstrap"
+
+if [ ! -e /dev/snd/controlC0 ] || [ ! -e /dev/snd/pcmC0D0p ]; then
+    SLOT=$(getprop ro.boot.slot_suffix)
+    PART="vendor_dlkm${SLOT}"
+    DEV=""
+
+    find_dev() {
+        if [ -b "/dev/block/mapper/${PART}" ]; then
+            DEV="/dev/block/mapper/${PART}"
+            return 0
+        elif [ -b "/dev/block/mapper/vendor_dlkm" ]; then
+            DEV="/dev/block/mapper/vendor_dlkm"
+            return 0
+        fi
+        return 1
+    }
+
+    if ! find_dev; then
+        for bin in /system/bin/lptools /sbin/lptools /system/bin/lptools_static /sbin/lptools_static; do
+            if [ -x "$bin" ]; then
+                "$bin" map "$PART" >> "$LOGFILE" 2>&1 || true
+                break
+            fi
+        done
+        i=0
+        while ! find_dev && [ "$i" -lt 5 ]; do
+            sleep 1
+            i=$((i + 1))
+        done
+    fi
+
+    if [ -z "$DEV" ]; then
+        log_msg "ERROR: $PART block device not found"
+        exit 1
+    fi
+
+    mkdir -p "$MOUNT_POINT"
+    if mount -t erofs -o ro "$DEV" "$MOUNT_POINT" 2>/dev/null || \
+       mount -t ext4 -o ro "$DEV" "$MOUNT_POINT" 2>/dev/null || \
+       mount -o ro "$DEV" "$MOUNT_POINT" 2>/dev/null; then
+        MOUNTED_BY_US=1
+        log_msg "Mounted $DEV at $MOUNT_POINT"
+    else
+        log_msg "ERROR: Failed to mount $DEV"
+        exit 1
+    fi
+
+    MOD_DIR="${MOUNT_POINT}/lib/modules"
+    if [ ! -f "${MOD_DIR}/modules.dep" ]; then
+        DEP_FILE=$(find "${MOUNT_POINT}/lib/modules" -maxdepth 2 -name "modules.dep" 2>/dev/null | head -n 1)
+        [ -n "$DEP_FILE" ] && MOD_DIR=$(dirname "$DEP_FILE")
+    fi
+
+    if [ ! -d "$MOD_DIR" ]; then
+        log_msg "ERROR: Modules directory missing in $MOUNT_POINT"
+        exit 1
+    fi
+
+    # Rewrite hardcoded /vendor_dlkm/lib/modules/ or /vendor/lib/modules/ or /lib/modules/ paths in modules.dep
+    PROBE_DIR="$MOD_DIR"
+    if [ -f "${MOD_DIR}/modules.dep" ]; then
+        rm -rf "$DEP_TMP_DIR"
+        mkdir -p "$DEP_TMP_DIR"
+        sed -e "s|/vendor_dlkm/lib/modules/|${MOD_DIR}/|g" \
+            -e "s|/vendor/lib/modules/|${MOD_DIR}/|g" \
+            -e "s|^/lib/modules/|${MOD_DIR}/|g" \
+            -e "s| /lib/modules/| ${MOD_DIR}/|g" \
+            -e "s|:/lib/modules/|:${MOD_DIR}/|g" \
+            "${MOD_DIR}/modules.dep" > "${DEP_TMP_DIR}/modules.dep"
+        PROBE_DIR="$DEP_TMP_DIR"
+    fi
+
+    # Ensure ramdisk prerequisites are present
+    for dep in miev mtk-afe-external scp; do
+        norm=$(printf '%s' "$dep" | tr '-' '_')
+        if [ -f "/lib/modules/${dep}.ko" ] && ! grep -q "^${norm} " /proc/modules; then
+            /system/bin/modprobe -d /lib/modules "$dep" >> "$LOGFILE" 2>&1 || true
+        fi
+    done
+
+    # Load full MT6835 + MT6377 + FS15xx ALSA machine/codec/AFE stack via modules.dep
+    for mod in lct_audio_info fs15xx snd-soc-mt6377 snd-soc-mt6835-afe mt6835-mt6377; do
+        norm=$(printf '%s' "$mod" | tr '-' '_')
+        if grep -q "^${norm} " /proc/modules; then
+            continue
+        fi
+        /system/bin/modprobe -d "$PROBE_DIR" "$mod" >> "$LOGFILE" 2>&1 || log_msg "WARN: modprobe $mod failed"
+    done
+
+    # Unmount vendor_dlkm immediately so flashing/decryption is never blocked
+    cleanup
+    # Re-create lock briefly for wait + prepare
+    mkdir "$LOCK_DIR" 2>/dev/null || true
+
+    attempt=0
+    while { [ ! -e /dev/snd/controlC0 ] || [ ! -e /dev/snd/pcmC0D0p ]; } && [ "$attempt" -lt 100 ]; do
+        attempt=$((attempt + 1))
+        sleep 0.1
+    done
+fi
+
+if [ ! -e /dev/snd/controlC0 ] || [ ! -e /dev/snd/pcmC0D0p ]; then
+    log_msg "ERROR: /dev/snd/controlC0 or pcmC0D0p did not appear"
+    exit 1
+fi
+
+if ! /system/bin/aera-audio-bridge --prepare >> "$LOGFILE" 2>&1; then
+    log_msg "ERROR: aera-audio-bridge --prepare failed"
+    exit 1
+fi
+
+setprop sys.aera.audio.ready 1
+log_msg "MT6835 TinyALSA speaker backend ready"
+exit 0
