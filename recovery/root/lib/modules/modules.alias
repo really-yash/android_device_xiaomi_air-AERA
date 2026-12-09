@@ -336,8 +336,8 @@ alias of:N*T*Cmediatek,scpsys-disable-unused mtk_pm_domain_disable_unused
 alias of:N*T*Cmediatek,scpsys-disable-unusedC* mtk_pm_domain_disable_unused
 alias of:N*T*Cmediatek,mt6375-gauge mt6375_battery
 alias of:N*T*Cmediatek,mt6375-gaugeC* mt6375_battery
-alias of:N*T*Cdsi_panel_c3v_46_02_0c_hd_vdo,lcm dsi_panel_c3v_46_02_0c_hd_vdo
-alias of:N*T*Cdsi_panel_c3v_46_02_0c_hd_vdo,lcmC* dsi_panel_c3v_46_02_0c_hd_vdo
+alias of:N*T*Cdsi_panel_c3v_43_02_0c_hd_vdo,lcm dsi_panel_c3v_43_02_0c_hd_vdo
+alias of:N*T*Cdsi_panel_c3v_43_02_0c_hd_vdo,lcmC* dsi_panel_c3v_43_02_0c_hd_vdo
 alias of:N*T*Cmediatek,pbm mtk_pbm
 alias of:N*T*Cmediatek,pbmC* mtk_pbm
 alias of:N*T*Cmediatek,disp-leds leds_mtk_disp

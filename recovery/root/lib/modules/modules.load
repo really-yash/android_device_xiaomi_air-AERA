@@ -77,7 +77,7 @@ panel-alpha-jdi-nt36672e-vdo-120hz-6382.ko
 dsi_panel_c3v_null_hd_vdo.ko
 dsi_panel_c3v_43_02_0a_hd_vdo.ko
 dsi_panel_c3v_35_03_0b_hd_vdo.ko
-dsi_panel_c3v_46_02_0c_hd_vdo.ko
+dsi_panel_c3v_43_02_0c_hd_vdo.ko
 spi_slave.ko
 panel-truly-td4330-cmd.ko
 panel-truly-td4330-vdo.ko
