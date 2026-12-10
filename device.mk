@@ -74,10 +74,9 @@ PRODUCT_PACKAGES += \
     update_verifier \
     update_engine_sideload
 
-# MTK PlPath Utils & AERA TinyALSA Audio Bridge
+# MTK PlPath Utils
 PRODUCT_PACKAGES += \
-    mtk_plpath_utils.recovery \
-    aera-audio-bridge
+    mtk_plpath_utils.recovery
 
 # Recovery relinked modules/libraries are declared in BoardConfig.mk
 # (product makefiles do not export TARGET_RECOVERY_DEVICE_MODULES / TW_* vars).

@@ -7,13 +7,14 @@ on init
     mkdir /mnt 0755 root root
     mkdir /mnt/vendor 0755 root root
     mkdir /mnt/vendor/persist 0700 root root
+    mkdir /mnt/vendor/nvcfg 0771 root root
     mkdir /vendor_dlkm 0755 root root
     mount ext4 /dev/block/by-name/persist /mnt/vendor/persist
+    mount ext4 /dev/block/by-name/nvcfg /mnt/vendor/nvcfg
     symlink /mnt/vendor/persist /persist
     mkdir /persist/OFRP
     export LD_LIBRARY_PATH /system/lib64:/vendor/lib64:/vendor/lib64/hw:/vendor/lib64/egl
     chmod 0755 /sbin/busybox
-    chmod 0755 /system/bin/aera-audio-bootstrap
     setprop sys.usb.configfs 1
     setprop sys.usb.ffs.aio_compat 1
     setprop crypto.ready 1
@@ -42,8 +43,9 @@ on post-fs
     # Create keystore directory
     mkdir /tmp/keystore 0775 root root
     chown root root /tmp/keystore
-    exec u:r:recovery:s0 root root -- /system/bin/sh -c "/system/bin/net.sh"
+    # exec u:r:recovery:s0 root root -- /system/bin/sh -c "/system/bin/net.sh"
 
+    start hwservicemanager
     start vndservicemanager
     start boot-hal-1-2
     exec u:r:update_engine:s0 root root -- /system/bin/mtk_plpath_utils
@@ -176,6 +178,18 @@ service vendor.gralloc-4-0 /tmp/aera_gpu/bin/android.hardware.graphics.allocator
 
 on property:vendor.aera.gpu.ready=1
     start vendor.gralloc-4-0
+
+service fuelgauged /tmp/aera_gpu/bin/fuelgauged
+    class hal
+    user root
+    group root system
+    setenv LD_LIBRARY_PATH /tmp/aera_gpu/vendor_lib64:/vendor/lib64:/system/lib64
+    disabled
+    oneshot
+    seclabel u:r:recovery:s0
+
+on property:vendor.aera.fuelgauge.ready=1
+    start fuelgauged
 
 # Start services only when both manager is ready AND VINTF is patched
 on property:hwservicemanager.ready=true && property:twrp.vintf.ready=1

@@ -208,6 +208,21 @@ chmod 0666 /dev/mali0 2>/dev/null || true
 chown system:graphics /dev/mali0 2>/dev/null || true
 chmod 0666 /dev/dri/card0 2>/dev/null || true
 chmod 0666 /dev/dma_heap/* 2>/dev/null || true
+
+# Expose /dev/mali0 at /dev/kgsl-3d0 so AERA Browser's Mali PanVK runtime
+# works automatically inside aera-browser-jail without manual terminal commands.
+if [ ! -e /dev/kgsl-3d0 ]; then
+    touch /dev/kgsl-3d0 2>/dev/null || true
+    if ! mount --bind /dev/mali0 /dev/kgsl-3d0 2>/dev/null; then
+        rm -f /dev/kgsl-3d0 2>/dev/null || true
+        MALI_MAJ=$(stat -c '%t' /dev/mali0 2>/dev/null || true)
+        MALI_MIN=$(stat -c '%T' /dev/mali0 2>/dev/null || true)
+        if [ -n "$MALI_MAJ" ] && [ -n "$MALI_MIN" ]; then
+            mknod /dev/kgsl-3d0 c "0x${MALI_MAJ}" "0x${MALI_MIN}" 2>/dev/null || true
+        fi
+    fi
+    chmod 0666 /dev/kgsl-3d0 2>/dev/null || true
+fi
 log_msg "/dev/mali0 ready"
 
 # -----------------------------------------------------------------------------
@@ -274,15 +289,31 @@ if ensure_mapped "vendor" && mount_ro "$MAPPED_DEV" "$VND_MNT"; then
         cp -rf "${VND_MNT}/etc/gralloc/"* /vendor/etc/gralloc/ 2>/dev/null || true
     fi
 
+    # MT6377 GM30 userspace fuel gauge daemon for accurate battery percentage
+    FG_SRC=$(resolve_vendor_path "${VND_MNT}/bin/fuelgauged")
+    if [ -n "$FG_SRC" ]; then
+        cp "$FG_SRC" "${STAGE_DIR}/bin/fuelgauged" 2>/dev/null || true
+        chmod 0755 "${STAGE_DIR}/bin/fuelgauged" 2>/dev/null || true
+    fi
+    for fglib in libfgauge_gm30.so libmtk_drvb.so; do
+        if [ -L "${VND_MNT}/lib64/${fglib}" ] || [ -f "${VND_MNT}/lib64/${fglib}" ]; then
+            copy_vendor_lib "${VND_MNT}/lib64/${fglib}"
+        elif [ -L "${VND_MNT}/lib64/mt6835/${fglib}" ] || [ -f "${VND_MNT}/lib64/mt6835/${fglib}" ]; then
+            copy_vendor_lib "${VND_MNT}/lib64/mt6835/${fglib}"
+        fi
+    done
+
     # Transitive vendor shared library closure for Mali + MTK Gralloc4
     for lib in \
         libged.so \
         libgpu_aux.so \
         libgpud.so \
+        libgpudataproducer.so \
         libgralloc_extra.so \
         libgralloc_metadata.so \
         libgralloctypes.so \
         libgralloctypes_mtk.so \
+        libarm_egl_properties_sysprop.so \
         libarm_gralloc_properties_sysprop.so \
         liblibarm_mali_config_sysprops.so \
         libladder.so \
@@ -307,6 +338,7 @@ if ensure_mapped "vendor" && mount_ro "$MAPPED_DEV" "$VND_MNT"; then
         libprocessgroup_shim.so \
         libui.so \
         libion.so \
+        libion_mtk.so \
         liblzma.so \
         libunwindstack.so \
         libutilscallstack.so \
@@ -435,6 +467,20 @@ done
 if [ -e /system/lib64/libdmabufheap.so ] && [ -e /system/lib64/libnativewindow.so ] && [ -e /system/lib64/libui.so ]; then
     log_msg "Using recovery-built /system/lib64 graphics/dmabuf runtime (ROM libc++ isolated)"
 fi
+
+# Enable MT6377 GM30 fuelgauged if binary and calibration libs were staged cleanly
+if [ -x "${STAGE_DIR}/bin/fuelgauged" ] && [ -f "${STAGE_DIR}/vendor_lib64/libfgauge_gm30.so" ]; then
+    setprop vendor.aera.fuelgauge.ready 1
+    log_msg "MT6377 GM30 fuelgauged staged and enabled"
+fi
+
+# Wait briefly for hwservicemanager so Gralloc4 HIDL registration does not race
+hw_w=0
+while [ "$(getprop hwservicemanager.ready)" != "true" ] && [ $hw_w -lt 5 ]; do
+    sleep 1
+    hw_w=$((hw_w + 1))
+done
+log_msg "hwservicemanager.ready=$(getprop hwservicemanager.ready) after ${hw_w}s"
 
 # Only expose libEGL_adreno.so if Gralloc4 allocator is present AND stays alive.
 # Otherwise AHardwareBuffer_allocate() blocks forever in IAllocator::getService().

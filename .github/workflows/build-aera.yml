@@ -173,6 +173,98 @@ jobs:
             with open(gpu_path, "w") as f:
                 f.write(gpu_src.replace(gpu_target, gpu_inject, 1))
             print("Patched bootable/recovery/aeraui/core/gpu_renderer.cpp for multi-fd Gralloc4 dma-buf import")
+
+        jail_path = "bootable/recovery/aeraui/features/browser/jail_main.cpp"
+        with open(jail_path, "r") as f:
+            jail_src = f.read()
+        if "const bool has_kgsl" not in jail_src:
+            bind_target = (
+                '  if (!retroarch && !doom && !telegram && !media && !recorder &&\n'
+                '      !streams_media && !streams_engine) {\n'
+                '    Check(minijail_bind(jail, "/dev/kgsl-3d0", "/dev/kgsl-3d0", 1),\n'
+                '          "browser GPU device");\n'
+                '    if (!access("/dev/dma_heap/system", R_OK | W_OK)) {\n'
+                '      Check(minijail_bind(jail, "/dev/dma_heap/system", "/dev/dma_heap/system", 1),\n'
+                '            "browser system DMA heap");\n'
+                '    } else if (!access("/dev/ion", R_OK | W_OK)) {\n'
+                '      // Android 10-era Qualcomm kernels predate DMA-BUF heaps. Turnip retains\n'
+                '      // its legacy ION allocator for these devices.\n'
+                '      Check(minijail_bind(jail, "/dev/ion", "/dev/ion", 1),\n'
+                '            "browser system ION allocator");\n'
+                '    }\n'
+            )
+            bind_inject = (
+                '  const bool has_kgsl = !access("/dev/kgsl-3d0", R_OK | W_OK);\n'
+                '  if (!retroarch && !doom && !telegram && !media && !recorder &&\n'
+                '      !streams_media && !streams_engine) {\n'
+                '    if (has_kgsl) {\n'
+                '      Check(minijail_bind(jail, "/dev/kgsl-3d0", "/dev/kgsl-3d0", 1),\n'
+                '            "browser GPU device");\n'
+                '      if (!access("/dev/dma_heap/system", R_OK | W_OK)) {\n'
+                '        Check(minijail_bind(jail, "/dev/dma_heap/system", "/dev/dma_heap/system", 1),\n'
+                '              "browser system DMA heap");\n'
+                '      } else if (!access("/dev/ion", R_OK | W_OK)) {\n'
+                '        // Android 10-era Qualcomm kernels predate DMA-BUF heaps. Turnip retains\n'
+                '        // its legacy ION allocator for these devices.\n'
+                '        Check(minijail_bind(jail, "/dev/ion", "/dev/ion", 1),\n'
+                '              "browser system ION allocator");\n'
+                '      }\n'
+                '    }\n'
+            )
+            env_target = (
+                '    const_cast<char *>("ICU_DATA=/usr/share/icu/76.1"),\n'
+                '    const_cast<char *>("FONTCONFIG_PATH=/etc/fonts"),\n'
+                '    const_cast<char *>("XKB_CONFIG_ROOT=/usr/share/X11/xkb"),\n'
+                '    nullptr};\n'
+            )
+            env_inject = (
+                '    const_cast<char *>("ICU_DATA=/usr/share/icu/76.1"),\n'
+                '    const_cast<char *>("FONTCONFIG_PATH=/etc/fonts"),\n'
+                '    const_cast<char *>("XKB_CONFIG_ROOT=/usr/share/X11/xkb"),\n'
+                '    nullptr};\n'
+                '  char *const browser_environment_sw[] = {\n'
+                '    const_cast<char *>("PATH=/usr/bin"), const_cast<char *>("HOME=/tmp"),\n'
+                '    const_cast<char *>("TMPDIR=/tmp"), const_cast<char *>(lang_env.c_str()),\n'
+                '    const_cast<char *>(locale_env.c_str()),\n'
+                '    const_cast<char *>("XDG_RUNTIME_DIR=/run"), const_cast<char *>("XDG_CACHE_HOME=/tmp/cache"),\n'
+                '    const_cast<char *>("XDG_DATA_HOME=/tmp/data"), const_cast<char *>("XDG_CONFIG_HOME=/tmp/config"),\n'
+                '    const_cast<char *>("XDG_DATA_DIRS=/usr/share"), const_cast<char *>("GSETTINGS_BACKEND=memory"),\n'
+                '    const_cast<char *>("GIO_MODULE_DIR=/usr/lib/gio/modules"),\n'
+                '    const_cast<char *>("GIO_USE_PROXY_RESOLVER=dummy"),\n'
+                '    const_cast<char *>("GIO_USE_NETWORK_MONITOR=base"),\n'
+                '    const_cast<char *>("LIBGL_DRIVERS_PATH=/usr/lib/dri"),\n'
+                '    const_cast<char *>("EGL_PLATFORM=surfaceless"),\n'
+                '    const_cast<char *>("LIBGL_ALWAYS_SOFTWARE=1"),\n'
+                '    const_cast<char *>("MESA_LOADER_DRIVER_OVERRIDE=softpipe"),\n'
+                '    const_cast<char *>("GALLIUM_DRIVER=softpipe"),\n'
+                '    const_cast<char *>("MESA_SHADER_CACHE_DISABLE=true"),\n'
+                '    const_cast<char *>("GST_PLUGIN_SYSTEM_PATH=/usr/lib/gstreamer-1.0"),\n'
+                '    const_cast<char *>("GST_PLUGIN_SCANNER=/usr/libexec/gstreamer-1.0/gst-plugin-scanner"),\n'
+                '    const_cast<char *>("GST_REGISTRY=/tmp/gstreamer-registry.bin"),\n'
+                '    const_cast<char *>("GST_REGISTRY_REUSE_PLUGIN_SCANNER=no"),\n'
+                '    const_cast<char *>("WEBKIT_CAIRO_PAINTING_THREADS=6"),\n'
+                '    const_cast<char *>("ICU_DATA=/usr/share/icu/76.1"),\n'
+                '    const_cast<char *>("FONTCONFIG_PATH=/etc/fonts"),\n'
+                '    const_cast<char *>("XKB_CONFIG_ROOT=/usr/share/X11/xkb"),\n'
+                '    nullptr};\n'
+            )
+            exec_target = (
+                '         telegram ? telegram_environment :\n'
+                '         browser_environment);\n'
+            )
+            exec_inject = (
+                '         telegram ? telegram_environment :\n'
+                '         (has_kgsl ? browser_environment : browser_environment_sw));\n'
+            )
+            assert bind_target in jail_src, "kgsl bind block not found in jail_main.cpp"
+            assert env_target in jail_src, "browser_environment block not found in jail_main.cpp"
+            assert exec_target in jail_src, "execve browser_environment block not found in jail_main.cpp"
+            jail_src = jail_src.replace(bind_target, bind_inject, 1)
+            jail_src = jail_src.replace(env_target, env_inject, 1)
+            jail_src = jail_src.replace(exec_target, exec_inject, 1)
+            with open(jail_path, "w") as f:
+                f.write(jail_src)
+            print("Patched bootable/recovery/aeraui/features/browser/jail_main.cpp for Mali PanVK + softpipe fallback")
         PYEOF
 
         set +e
